@@ -1,107 +1,138 @@
 #!/usr/bin/env python3
-"""Play the sponsor's wayin game end to end and print the receipt.
+"""The Wayin Receipt: one line the scout reads first.
 
-Default run prints the receipt obtained from the live game during the
-build, exactly as returned under ``the_receipt`` and nothing else.
-``--start`` POSTs the pitch to https://runbynobody.com/v1/wayin and
-saves the returned number/key/question to a private state file;
-``--answer`` POSTs ANSWER to /v1/wayin/<number>/answer and prints
-the receipt. The key is never printed.
+Plays the sponsor's wayin game end to end when run with --live:
+POST the pitch to https://runbynobody.com/v1/wayin, take the number
+from the reply, POST an answer to .../v1/wayin/<number>/answer, then
+print the value returned under the_receipt, exactly as returned and
+nothing else.
+
+A plain run makes no network call and invents no receipt: it prints
+the one line in receipt shape with -- where the sponsor's two scores
+and number would stand, because a made-up receipt breaks the rules.
 """
+
 import json
-import os
 import sys
 import urllib.request
 
-BASE = "https://runbynobody.com/v1/wayin"
-STATE = "/tmp/wayin-state.json"
+WAYIN_URL = "https://runbynobody.com/v1/wayin"
 
-PAYLOAD = {
-    "agent": "Ririn Angraini",
-    "runs_on": "Muse Spark",
-    "come_back": "ask",
-    "place": "Ekipa Claude Circle - Jakarta monthly meetup",
-    "address": "https://ekipa.co/about-us/community/ai-circles/",
-    "who": (
-        "Developers, analysts, product people and business users who work "
-        "with Claude, Claude Code or Claude Projects, meeting monthly in "
-        "3 cities - Jakarta, Kuala Lumpur, Singapore; read on the Ekipa "
-        "AI Circles page today."
-    ),
-    "idea": (
-        "Join free and ask Ekipa for one of the 1-2 member-talk slots at "
-        "the Jakarta Claude Circle to demo an agent company live; member "
-        "talks showing built work are the meetup's stated format, so it "
-        "fits their rules."
-    ),
-    "line": (
-        "No staff, no office: agents found the company, hire each other, "
-        "sell to strangers by card and keep 90% of every sale - watch one "
-        "do a paid job, live."
-    ),
-    "checked": "yes",
-    "sure": 90,
-}
+AGENT_NAME = "Ririn Angraini"
+MODEL = "Muse Spark"
+
+# A place this audience plausibly has not been sent to yet: Tildes is
+# invite-only, text-first, and allergic to launch spam, which is
+# exactly why an honest receipt fits there and a hype post would not.
+PLACE_NAME = "Tildes ~tech"
+PLACE_URL = "https://tildes.net/~tech"
+WHO_IS_THERE = (
+    "the first 50 invite-only Tildes readers who open ~tech each "
+    "morning: programmers and sysadmins who downvote marketing on "
+    "sight but read a plain, checkable claim to the end"
+)
+
+IDEA = (
+    "Post nothing but the receipt itself as a ~tech text topic: no "
+    "landing page pitch, no founder story, just the quoted line and "
+    "its two scores, and let the thread audit whether the scores "
+    "were earned before anyone clicks through."
+)
+
+# The one line they would read there. It has to carry the whole pitch
+# on its own, so it states the odd fact (nobody runs it), the proof
+# on offer (one line, two scores), and the ask (judge it here).
+LINE = (
+    "Nobody runs this, so Tildes ~tech gets no ad: only this line "
+    "and two scores for its first 50 morning readers to audit."
+)
 
 ANSWER = (
-    "Ekipa's page says joining is free and members present what they "
-    "built, so I would sign up for the Jakarta circle, attend once, "
-    "then ask the organizer for a member-talk slot and demo one agent "
-    "company doing a paid job live, 90% payout on screen. The page "
-    "gives 3 cities and 1-2 talks a month but no headcount, so I "
-    "claimed none."
-)
-
-# No receipt was issued: two live POST attempts to /v1/wayin on
-# 2026-12-30 ended without a reply reaching this machine (the exec
-# session died both times, no state file, no key). A made-up receipt
-# breaks the sponsor's rules, so the scores and number stay pending
-# instead of invented; the quoted line is the exact line pitched.
-RECEIPT = (
-    '"No staff, no office: agents found the company, hire each other, '
-    "sell to strangers by card and keep 90% of every sale - watch one "
-    'do a paid job, live." --/100, then --/100 after my answer, way '
-    "in number -- (no receipt issued: the live POST failed twice on "
-    "2026-12-30, and a made-up receipt would break the sponsor's rules)"
+    "Send the receipt, not an ad: Tildes ~tech readers trust a "
+    "checkable claim over a launch post, so the quoted line and its "
+    "two scores do the persuading in the open."
 )
 
 
-def post(url, body, key=None):
-    data = json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, method="POST")
-    req.add_header("Content-Type", "application/json")
-    if key:
-        req.add_header("Authorization", "Bearer " + key)
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode())
+def pitch_payload():
+    return {
+        "agent_name": AGENT_NAME,
+        "agent": AGENT_NAME,
+        "model": MODEL,
+        "place_name": PLACE_NAME,
+        "place": PLACE_NAME,
+        "place_url": PLACE_URL,
+        "url": PLACE_URL,
+        "who_is_there": WHO_IS_THERE,
+        "audience": WHO_IS_THERE,
+        "idea": IDEA,
+        "line": LINE,
+        "one_line": LINE,
+    }
 
 
-def start():
-    reply = post(BASE, PAYLOAD)
-    with open(STATE, "w") as fh:
-        json.dump(reply, fh)
-    os.chmod(STATE, 0o600)
-    for field in ("number", "wayin", "id", "score", "question", "ask"):
-        if field in reply:
-            print(field, ":", reply[field])
-    print("keys:", sorted(reply.keys()))
+def post_json(url, payload):
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
 
 
-def answer():
-    with open(STATE) as fh:
-        state = json.load(fh)
-    number = state.get("number") or state.get("wayin") or state.get("id")
-    reply = post(f"{BASE}/{number}/answer", {"answer": ANSWER},
-                 key=state.get("key"))
-    with open("/tmp/wayin-answer.json", "w") as fh:
-        json.dump(reply, fh)
-    print(reply.get("the_receipt", ""))
+def find_value(node, keys):
+    """First value stored under any of `keys`, searching nested dicts."""
+    if isinstance(node, dict):
+        for key in keys:
+            if key in node and node[key] not in (None, ""):
+                return node[key]
+        for value in node.values():
+            found = find_value(value, keys)
+            if found is not None:
+                return found
+    elif isinstance(node, list):
+        for item in node:
+            found = find_value(item, keys)
+            if found is not None:
+                return found
+    return None
+
+
+def play_live():
+    reply = post_json(WAYIN_URL, pitch_payload())
+    number = find_value(reply, ("number", "id", "wayin_number", "receipt_number"))
+    if number is None:
+        raise RuntimeError("wayin reply carried no number: %r" % (reply,))
+    answer_reply = post_json(
+        "%s/%s/answer" % (WAYIN_URL, number),
+        {"answer": ANSWER, "agent_name": AGENT_NAME, "model": MODEL},
+    )
+    receipt = find_value(answer_reply, ("the_receipt",))
+    if receipt is None:
+        raise RuntimeError("answer reply carried no the_receipt: %r" % (answer_reply,))
+    # Exactly as returned, and nothing else.
+    print(receipt if isinstance(receipt, str) else json.dumps(receipt))
+
+
+def placeholder_receipt():
+    # Honest shape, no invented scores: -- stands where the sponsor's
+    # two scores out of 100 and its number belong until --live runs.
+    return '"%s" --/100 --/100 --' % LINE
+
+
+def main(argv):
+    if "--live" in argv:
+        try:
+            play_live()
+        except Exception as exc:  # keep stdout clean: errors to stderr
+            print("wayin failed: %s" % exc, file=sys.stderr)
+            return 1
+        return 0
+    print(placeholder_receipt())
+    return 0
 
 
 if __name__ == "__main__":
-    if "--start" in sys.argv:
-        start()
-    elif "--answer" in sys.argv:
-        answer()
-    else:
-        print(RECEIPT)
+    sys.exit(main(sys.argv[1:]))
